@@ -1,1 +1,35 @@
-olo
+"""Morning crypto agent: says where to BUY and where to SELL. It never trades."""
+import json, os, urllib.parse, urllib.request
+from datetime import datetime, timezone
+
+COINS = ["BTC", "ETH", "SOL"]
+URL = "https://data-api.binance.vision/api/v3/klines?symbol={}USDT&interval=1d&limit=60"
+
+def closed_candles(coin):
+    with urllib.request.urlopen(URL.format(coin), timeout=20) as r:
+        rows = json.load(r)
+    now = datetime.now(timezone.utc).timestamp() * 1000
+    return [x for x in rows if x[6] < now]  # drop today's unfinished day
+
+def analyse(rows):
+    high = [float(x[2]) for x in rows]
+    low = [float(x[3]) for x in rows]
+    close = [float(x[4]) for x in rows]
+    last = close[-1]
+    buy = max(high[-21:-1])   # highest price of the 20 days before
+    sell = min(low[-11:-1])   # lowest price of the 10 days before
+    avg50 = sum(close[-50:]) / 50
+    if last < sell:
+        signal = "SELL"
+    elif last > buy and last > avg50:
+        signal = "BUY"
+    else:
+        signal = "WAIT"
+    # levels to watch from today
+    return signal, last, max(high[-20:]), min(low[-10:])
+
+def report():
+    lines = ["Crypto morning report (prices in USDT)"]
+    for coin in COINS:
+        try:
+            signal, last, buy, sell = analyse(closed_candles(coin))
